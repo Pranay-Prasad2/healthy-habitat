@@ -1,0 +1,181 @@
+<?php
+include("../navbar.php");
+include("../db.php");
+
+if ($_SERVER["REQUEST_METHOD"] == "POST") {
+    // Existing sanitization and variables
+    $productname = filter_input(INPUT_POST, "name", FILTER_SANITIZE_SPECIAL_CHARS);
+    $productdesc = filter_input(INPUT_POST, "desc", FILTER_SANITIZE_SPECIAL_CHARS);
+    $price = $_POST["price"];
+    $productType = $_POST["type"];
+    $quantity = $_POST["quantity"];
+    $healthBenefits = filter_input(INPUT_POST, "health_benefits", FILTER_SANITIZE_SPECIAL_CHARS);
+    $b_id = $_SESSION["b_id"] ?? 1;
+
+    // File upload
+    $imageName = 'products.jpg';
+    if (isset($_FILES['image']) && $_FILES['image']['error'] == 0) {
+        $imageTmpPath = $_FILES['image']['tmp_name'];
+        $originalName = basename($_FILES['image']['name']);
+        $extension = pathinfo($originalName, PATHINFO_EXTENSION);
+        $uniqueName = uniqid('prod_', true) . '.' . $extension;
+        $uploadDir = '../assets/products/';
+        $uploadPath = $uploadDir . $uniqueName;
+
+        if (!is_dir($uploadDir)) {
+            mkdir($uploadDir, 0755, true);
+        }
+
+        if (move_uploaded_file($imageTmpPath, $uploadPath)) {
+            $imageName = $uniqueName;
+        } else {
+            $_SESSION['message'] = "Failed to upload the image.";
+            header("Location: /healthy_habitat/crud/add-products.php");
+            exit();
+        }
+    }
+
+    // Validation
+    if (empty($productname) || empty($productdesc) || empty($price) || empty($productType) || empty($quantity) || empty($healthBenefits)) {
+        $_SESSION['message'] = "All fields are required!";
+        header("Location: /healthy_habitat/crud/add-products.php");
+        exit();
+    }
+
+    try {
+        mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+
+        $insert_query = "INSERT INTO product (product_name, product_desc, product_price, business_id, product_type, quantity, health_benefits, product_image) 
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
+        $stmt = mysqli_prepare($conn, $insert_query);
+
+        if ($stmt) {
+            mysqli_stmt_bind_param($stmt, "ssdisiss", $productname, $productdesc, $price, $b_id, $productType, $quantity, $healthBenefits, $imageName);
+            mysqli_stmt_execute($stmt);
+
+            $_SESSION['message'] = "Product added successfully!";
+            header("Location: /healthy_habitat/business/dashboard.php");
+            exit();
+        } else {
+            $_SESSION['message'] = "Error preparing the SQL statement.";
+        }
+    } catch (mysqli_sql_exception $e) {
+        if (str_contains($e->getMessage(), 'Duplicate entry')) {
+            $_SESSION['message'] = "A product with this name already exists!";
+        } else {
+            $_SESSION['message'] = "Error: " . $e->getMessage();
+        }
+        header("Location: /healthy_habitat/crud/add-products.php");
+        exit();
+    }
+}
+
+?>
+
+
+<!-- Page Content -->
+<div class="container my-5">
+    <h2 class="text-center mb-4">Add New Product/Service</h2>
+
+    <!-- Toast Message -->
+    <?php if (isset($_SESSION['message'])): ?>
+        <div class="toast-container position-fixed bottom-0 end-0 p-3">
+            <div id="messageToast" class="toast fade show" role="alert" aria-live="assertive" aria-atomic="true">
+                <div class="toast-header">
+                    <strong class="me-auto">Action Status</strong>
+                    <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
+                </div>
+                <div class="toast-body">
+                    <?php 
+                        echo $_SESSION['message']; 
+                        unset($_SESSION['message']);
+                    ?>
+                </div>
+            </div>
+        </div>
+    <?php endif; ?>
+
+    <div class="row justify-content-center align-items-center">
+        <!-- Illustration -->
+        <div class="col-md-6 text-center">
+            <img src="../assets/add-product.jpg" 
+                 alt="Add product illustration" class="img-fluid" style="max-height: 800px; min-height:400px">
+        </div>
+
+        <!-- Form -->
+        <div class="col-md-6">
+            <div class="card shadow p-4">
+                <form action="<?php echo htmlspecialchars($_SERVER["PHP_SELF"]); ?>" method="post" enctype="multipart/form-data">
+
+                    <div class="mb-3">
+                        <label for="name" class="form-label"> Name</label>
+                        <input type="text" class="form-control" id="name" name="name" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="desc" class="form-label"> Description</label>
+                        <textarea name="desc" id="desc" class="form-control" rows="3" required></textarea>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="price" class="form-label"> Price</label>
+                        <input type="number" class="form-control" id="price" name="price" required step="0.01">
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="type" class="form-label"> Type</label>
+                        <select name="type" id="type" class="form-control" required onchange="toggleQuantityField()">
+                            <option value="">Select Type</option>
+                            <option value="product">Product</option>
+                            <option value="service">Service</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3" id="quantity-field">
+                        <label for="quantity" class="form-label">Quantity</label>
+                        <input type="number" class="form-control" id="quantity" name="quantity" required min="1" value="1">
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="health_benefits" class="form-label">Health Benefits</label>
+                        <textarea name="health_benefits" id="health_benefits" class="form-control" rows="3" required></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label for="image" class="form-label"> Image</label>
+                        <input type="file" class="form-control" id="image" name="image" accept="image/*">
+                    </div>
+
+                    <!-- Hidden field for business_id -->
+                    <input type="hidden" name="business_id" value="<?php echo $_SESSION['b_id'] ?? '1'; ?>">
+
+                    <button type="submit" class="btn btn-primary w-100">Add</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Function to toggle the quantity field visibility based on product type
+function toggleQuantityField() {
+    var productType = document.getElementById("type").value;
+    var quantityField = document.getElementById("quantity-field");
+
+    // If 'service' is selected, hide the quantity field and set default value to 1
+    if (productType === "service") {
+        quantityField.style.display = "none";
+        document.getElementById("quantity").value = 1; // Set default value
+    } else {
+        quantityField.style.display = "block";
+    }
+}
+
+// Call the function on page load to set the initial state
+document.addEventListener("DOMContentLoaded", function() {
+    toggleQuantityField(); // Initialize based on selected type on page load
+});
+</script>
+
+<?php
+include("../footer.php");
+?>
